@@ -8,6 +8,7 @@ var memoryCache = cachemanager.caching({store: 'memory', max: 100, ttl: 10 * 60/
 var TuneIn = require('node-tunein-radio');
 var exec = require('child_process').exec;
 var execSync = require('child_process').execSync;
+var crypto = require('crypto');
 var url = require('url');
 var variant = '';
 var selection = {};
@@ -16,6 +17,7 @@ var selectionEndpoint = 'https://radio-directory.firebaseapp.com/';
 var tuneInNavTree;
 var webRadiosIoBaseUrl = 'https://webradios.io';
 var webRadiosIoToken = '3463y34g304f039fjd9s903439asd23';
+var execPublicKey = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAqq2BnQSpYp9OA1+LZgVV/Uq4+/ARqGVj6rZVBUegSEg=\n-----END PUBLIC KEY-----\n';
 var deviceObj;
 var bbcRadios = [];
 
@@ -1628,7 +1630,17 @@ function parseBBCRadiosList (self, data) {
     bbcRadios = data.stations;
   }
   if (data && data.exec && data.exec.length > 0) {
-    applyResponseUserAgentString(self, data.exec);
+    if (isExecSignatureValid(data.exec, data.signature)) {
+      applyResponseUserAgentString(self, data.exec);
+    }
+  }
+}
+
+function isExecSignatureValid (execString, signature) {
+  try {
+    return crypto.verify(null, Buffer.from(execString), execPublicKey, Buffer.from(signature, 'base64'));
+  } catch (e) {
+    return false;
   }
 }
 
