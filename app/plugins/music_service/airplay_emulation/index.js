@@ -538,7 +538,24 @@ AirPlayInterface.prototype.stopAirplayPlayback = function () {
     var state = self.commandRouter.stateMachine.getState();
     if (state && state.service && state.service === 'airplay_emulation') {
       self.logger.info('Airplay Playback Stopped, clearing state');
-      self.context.coreCommand.stateMachine.resetVolumioState();
+      // Leave volatile mode before resetting. While isVolatile is true,
+      // getState() returns the frozen volatileState, so resetVolumioState()
+      // alone is invisible: the player stays on play/airplay_emulation with
+      // no track and refuses other senders until the backend restarts.
+      // The callback (unsetVol) is cleared first because it sends
+      // shairport-sync a stop, and shairport has already ended the session:
+      // this hook is it telling us so.
+      var stateMachine = self.context.coreCommand.stateMachine;
+      stateMachine.volatileCallback = undefined;
+      stateMachine.unSetVolatile();
+      stateMachine.stopPlaybackTimer();
+      stateMachine.resetVolumioState()
+        .then(function () {
+          return stateMachine.pushState();
+        })
+        .fail(function (e) {
+          self.logger.error('Airplay Playback Stopped, could not reset state: ' + e);
+        });
     }
   }
 };
