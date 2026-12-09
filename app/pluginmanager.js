@@ -2110,6 +2110,9 @@ PluginManager.prototype.translateMyMusicPluginString = function (pluginPrettyNam
   case 'UPNP Renderer':
     return  self.coreCommand.getI18nString('MUSIC_SOURCES.UPNP_RENDERER');
     break;
+  case 'CD Playback and Ripping':
+    return  self.coreCommand.getI18nString('MUSIC_SOURCES.CD_PLAYBACK_AND_RIPPING');
+    break;
   case 'Music Metadata Discovery':
     return  self.coreCommand.getI18nString('MUSIC_SOURCES.MUSIC_METADATA_DISCOVERY');
   case 'Digital and Analog Inputs':
