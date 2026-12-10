@@ -4,6 +4,8 @@ var libQ = require('kew');
 var fs = require('fs-extra');
 var exec = require('child_process').exec;
 var execSync = require('child_process').execSync;
+var execFile = require('child_process').execFile;
+var execFileSync = require('child_process').execFileSync;
 var config = new (require('v-conf'))();
 var mountutil = require('linux-mountutils');
 var udev = require('udev');
@@ -190,6 +192,11 @@ ControllerNetworkfs.prototype.mountShare = function (data) {
   // Check we have sane data - operating on undefined values will crash us
   if (fstype === 'undefined' || path === 'undefined') {
     self.logger.error('Unable to retrieve config for share ' + shareid + ', returning early');
+    return defer.promise;
+  }
+  if (fstype !== 'cifs' && fstype !== 'nfs') {
+    self.logger.error('Unsupported filesystem type for share ' + shareid + ': ' + fstype);
+    defer.resolve({status: 'fail', reason: 'Unsupported filesystem type'});
     return defer.promise;
   }
   var pointer;
@@ -552,8 +559,13 @@ ControllerNetworkfs.prototype.deleteShare = function (data) {
         self.scanDatabase();
       }, 3000);
     } else {
-      exec('rm -rf ' + mountpoint + ' ', {uid: 1000, gid: 1000}, function (error, stdout, stderr) {
-        if (error !== null) {
+      if (mountid === '.' || mountid === '..' || mountid.indexOf('/') >= 0) {
+        self.logger.error('Cannot Delete Folder: invalid share name ' + mountidraw);
+        defer.resolve({emit: 'pushToastMessage', data: { type: 'error', title: self.commandRouter.getI18nString('COMMON.ERROR'), message: self.commandRouter.getI18nString('NETWORKFS.ERROR_UMOUNT')}});
+        return defer.promise;
+      }
+      fs.remove(mountpoint, function (error) {
+        if (error) {
           responsemessage = {emit: 'pushToastMessage', data: { type: 'error', title: self.commandRouter.getI18nString('COMMON.ERROR'), message: self.commandRouter.getI18nString('NETWORKFS.ERROR_UMOUNT')}};
           self.logger.error('Cannot Delete Folder. Error: ' + error);
           defer.resolve(responsemessage);
@@ -858,24 +870,30 @@ ControllerNetworkfs.prototype.getSharesPerDevice = function (device) {
   var password = device.password || '';
 
   // Construct smbclient command
-  var cmd;
+  var host = String(device.host || '').trim();
+  if (!/^[A-Za-z0-9._:%\[\]-]+$/.test(host) || host.startsWith('-') || !/^[A-Z0-9_]+$/.test(maxVersion)) {
+    self.logger.info('Cannot browse device ' + device.name + ' for shares: invalid host');
+    defer.resolve({ name: device.name, shares: [], version: null });
+    return defer.promise;
+  }
+  var args;
   if (detectVersion) {
     if (username) {
       // Use supplied credentials
-      cmd = `smbclient --debuglevel=4 -L ${device.host} -U ${username}%${password} -m ${maxVersion}`;
+      args = ['--debuglevel=4', '-L', host, '-U', `${username}%${password}`, '-m', maxVersion];
     } else {
       // Attempt guest session
-      cmd = `smbclient --debuglevel=4 -L ${device.host} -N -m ${maxVersion}`;
+      args = ['--debuglevel=4', '-L', host, '-N', '-m', maxVersion];
     }
   } else {
-    cmd = `smbclient --no-pass --debuglevel=0 -L ${device.host} -m ${maxVersion}`;
+    args = ['--no-pass', '--debuglevel=0', '-L', host, '-m', maxVersion];
   }
 
   // Secure logging: obfuscate password if present
-  let redactedCmd = cmd.replace(/-U\s+([^%]+)%([^ ]+)/, '-U $1%******');
+  let redactedCmd = ['smbclient'].concat(args).join(' ').replace(/-U\s+([^%]+)%([^ ]+)/, '-U $1%******');
   self.logger.info(`Executing SMB command: ${redactedCmd}`);
 
-  exec(cmd, { uid: 1000, gid: 1000 }, function (error, stdout, stderr) {
+  execFile('smbclient', args, { uid: 1000, gid: 1000 }, function (error, stdout, stderr) {
     if (error) {
       self.logger.info(`Error browsing device ${device.name} for shares: ${error.message || error}`);
       defer.resolve({ name: device.name, shares: [], version: null });
@@ -1055,7 +1073,7 @@ ControllerNetworkfs.prototype.umountShare = function (data) {
     var mountid = mountidraw.replace(/[\s\n\\]/g, '_');
     var mountpoint = '/mnt/NAS/' + mountid;
     try {
-      execSync('/usr/bin/sudo /bin/umount -f ' + mountpoint, { uid: 1000, gid: 1000, encoding: 'utf8', timeout: 10000 });
+      execFileSync('/usr/bin/sudo', ['/bin/umount', '-f', mountpoint], { uid: 1000, gid: 1000, encoding: 'utf8', timeout: 10000 });
     } catch (e) {
       self.logger.error('Cannot umount share ' + mountid + ' : ' + e);
     }
@@ -1213,7 +1231,8 @@ ControllerNetworkfs.prototype.isUsbDevice = function (device) {
   var self = this;
 
   try {
-    var fsRemovable = execSync('/bin/lsblk -rno tran "/dev/$(lsblk -rno PKNAME ' + device.DEVNAME + ')"',{ uid: 1000, gid: 1000, encoding: 'utf8'});
+    var parentDisk = execFileSync('/bin/lsblk', ['-rno', 'PKNAME', '--', device.DEVNAME], { uid: 1000, gid: 1000, encoding: 'utf8'}).trim();
+    var fsRemovable = execFileSync('/bin/lsblk', ['-rno', 'tran', '/dev/' + parentDisk], { uid: 1000, gid: 1000, encoding: 'utf8'});
     if (fsRemovable.indexOf('usb') >= 0) {
       return true;
     } else {
@@ -1268,7 +1287,8 @@ ControllerNetworkfs.prototype.createMountFolder = function (mountFolder) {
   var self = this;
 
   try {
-    execSync('/bin/mkdir -m 777 "' + mountFolder + '"', {uid: 1000, gid: 1000});
+    fs.mkdirSync(mountFolder);
+    fs.chmodSync(mountFolder, 0o777);
   } catch (e) {
     self.logger.error('Failed to create folder ' + e);
   }
@@ -1308,9 +1328,8 @@ ControllerNetworkfs.prototype.mountPartition = function (partitionData) {
   } else {
     var options = 'noatime';
   }
-  var mountCMD = '/usr/bin/sudo /bin/mount "' + partitionData.devName + '" "' + partitionData.mountFolder + '" -o ' + options;
   try {
-    execSync(mountCMD, {uid: 1000, gid: 1000});
+    execFileSync('/usr/bin/sudo', ['/bin/mount', '-o', options, '--', partitionData.devName, partitionData.mountFolder], {uid: 1000, gid: 1000});
     self.storeMountedFolder(partitionData.mountFolder);
     if (self.checkLabelForInternalDiskToBeMounted(partitionData.label)) {
       self.bindInternalMemoryPosition();
@@ -1325,10 +1344,8 @@ ControllerNetworkfs.prototype.mountPartition = function (partitionData) {
 
 ControllerNetworkfs.prototype.umountPartition = function (partitionData) {
   var self = this;
-  var umountCMD = '/usr/bin/sudo /bin/umount -f "' + partitionData.devName + '"';
-
   try {
-    execSync(umountCMD, {uid: 1000, gid: 1000});
+    execFileSync('/usr/bin/sudo', ['/bin/umount', '-f', '--', partitionData.devName], {uid: 1000, gid: 1000});
     setTimeout(() => {
       self.deleteMountFolder(partitionData.mountFolder);
         	var message = partitionData.label + ' ' + self.commandRouter.getI18nString('COMMON.DISCONNECTED');
@@ -1351,7 +1368,7 @@ ControllerNetworkfs.prototype.storeMountedFolder = function (mountFolder) {
       data.push(mountFolder);
       self.saveMountedFolder(data);
       var clearFolder = mountFolder.replace('/mnt/', '');
-      execSync('/usr/bin/mpc update "' + clearFolder + '"', {uid: 1000, gid: 1000});
+      execFileSync('/usr/bin/mpc', ['update', clearFolder], {uid: 1000, gid: 1000});
       self.logger.info('Scanning new location : ' + '"' + clearFolder + '"');
     }
   });
@@ -1366,7 +1383,7 @@ ControllerNetworkfs.prototype.deleteMountedFolder = function (mountFolder) {
       var mountedFoldersArray = _.without(data, mountFolder);
       self.saveMountedFolder(mountedFoldersArray);
       var clearFolder = mountFolder.replace('/mnt/', '');
-      execSync('/usr/bin/mpc update "' + clearFolder + '"', {uid: 1000, gid: 1000});
+      execFileSync('/usr/bin/mpc', ['update', clearFolder], {uid: 1000, gid: 1000});
       self.logger.info('Scanning removed location : ' + '"' + clearFolder + '"');
     }
   });

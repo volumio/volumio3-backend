@@ -12,6 +12,8 @@ var parser = require('cue-parser');
 var mm = require('music-metadata');
 var os = require('os');
 var execSync = require('child_process').execSync;
+var execFile = require('child_process').execFile;
+var nodePath = require('path');
 var ignoreupdate = false;
 // tracknumbers variable below adds track numbers to titles if set to true. Set to false for normal behavour.
 var tracknumbers = false;
@@ -3912,8 +3914,18 @@ ControllerMpd.prototype.deleteFolder = function (data) {
   var defer = libQ.defer();
 
   if (data && data.curUri && data.item && data.item.uri) {
-    var folderToDelete = data.item.uri.replace('music-library', '/mnt');
-    exec('/usr/bin/sudo /bin/rm -rf "' + folderToDelete + '"', {uid: 1000, gid: 1000},
+    try {
+      var folderToDelete = nodePath.resolve(data.item.uri.replace('music-library', '/mnt'));
+      folderToDelete = nodePath.join(fs.realpathSync(nodePath.dirname(folderToDelete)), nodePath.basename(folderToDelete));
+    } catch (e) {
+      folderToDelete = '';
+    }
+    if (!/^\/(media|mnt\/(USB|NAS|INTERNAL)|data\/INTERNAL)\/./.test(folderToDelete)) {
+      self.logger.error('Cannot delete folder outside the music library: ' + data.item.uri);
+      defer.reject('Cannot delete folder ' + data.curUri);
+      return defer.promise;
+    }
+    execFile('/usr/bin/sudo', ['/bin/rm', '-rf', '--', folderToDelete], {uid: 1000, gid: 1000},
       function (error, stdout, stderr) {
         if (error) {
           self.logger.error('Cannot delete folder: ' + error);

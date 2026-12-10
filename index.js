@@ -2,6 +2,7 @@ var path = require('path');
 var fs = require('fs-extra');
 var dotenv = require('dotenv').config({ path: path.join(__dirname, '.env')}); // eslint-disable-line
 var execSync = require('child_process').execSync;
+var execFileSync = require('child_process').execFileSync;
 var expressInstance = require('./http/index.js');
 var wizardServing = require('./http/wizardServing.js');
 var expressApp = expressInstance.app;
@@ -76,7 +77,7 @@ process.on('uncaughtException', (error) => {
     errorMessage = 'Unknown';
   }
   process.env.VOLUMIO_SYSTEM_STATUS = 'error';
-  execSync('/usr/bin/node /volumio/crashreport.js "' + errorMessage + '"');
+  execFileSync('/usr/bin/node', ['/volumio/crashreport.js', String(errorMessage).replace(/\0/g, '')]);
   if (process.env.EXIT_ON_EXCEPTION === 'true') {
     process.exit(1);
   }

@@ -33,6 +33,7 @@ var child_process = require('child_process');
  */
 var iwlist = module.exports = {
   exec: child_process.exec,
+  execFile: child_process.execFile,
   scan: scan
 };
 
@@ -232,5 +233,5 @@ function parse_scan(callback) {
  *
  */
 function scan(interface, callback) {
-  this.exec('sudo /sbin/iwlist ' + interface + ' scan', parse_scan(callback));  
+  this.execFile('sudo', ['/sbin/iwlist', interface, 'scan'], parse_scan(callback));  
 }

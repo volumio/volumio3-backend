@@ -6,6 +6,7 @@ var S = require('string');
 var fs = require('fs-extra');
 var exec = require('child_process').exec;
 var execSync = require('child_process').execSync;
+var execFile = require('child_process').execFile;
 var diskCache = true;
 var variant = 'none';
 const { v4: uuidv4 } = require('uuid');
@@ -283,14 +284,12 @@ var searchMeta = function (defer, coverFolder, web, meta) {
         return searchOnline(defer, web);
       } else {
         if (stats.isFile() && (fileName.endsWith('.mp3') || fileName.endsWith('.flac') || fileName.endsWith('.aif'))) {
-          var cmd = '/usr/bin/exiftool "' + fileName + '" | grep Picture';
-          exec(cmd, {uid: 1000, gid: 1000}, function (error, stdout, stderr) {
+          execFile('/usr/bin/exiftool', [fileName], {uid: 1000, gid: 1000, maxBuffer: 64 * 1024 * 1024}, function (error, stdout, stderr) {
             if (error) {
               return searchOnline(defer, web);
             } else {
-              if (stdout.length > 0) {
+              if (stdout.indexOf('Picture') >= 0) {
                 var metaCacheFile = mountMetadataFolder + '/' + coverFolder + '/metadata.jpeg';
-                var extract = '/usr/bin/exiftool -b -Picture "' + fileName + '" > "' + metaCacheFile + '"';
 
                 try {
                   fs.ensureFileSync(metaCacheFile);
@@ -298,7 +297,14 @@ var searchMeta = function (defer, coverFolder, web, meta) {
                   console.log('ERROR: Cannot create metadata albumart folder: ' + e);
                 }
 
-                exec(extract, {uid: 1000, gid: 1000, encoding: 'utf8'}, function (error, stdout, stderr) {
+                execFile('/usr/bin/exiftool', ['-b', '-Picture', fileName], {uid: 1000, gid: 1000, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024}, function (error, stdout, stderr) {
+                  if (!error) {
+                    try {
+                      fs.writeFileSync(metaCacheFile, stdout);
+                    } catch (e) {
+                      error = e;
+                    }
+                  }
                   if (error) {
                     return searchOnline(defer, web);
                   } else {

@@ -6,6 +6,8 @@ var config = new (require('v-conf'))();
 var execSync = require('child_process').execSync;
 var spawn = require('child_process').spawn;
 var exec = require('child_process').exec;
+var execFile = require('child_process').execFile;
+var execFileSync = require('child_process').execFileSync;
 var spawn = require('child_process').spawn;
 var crypto = require('crypto');
 var os = require('os');
@@ -487,6 +489,12 @@ ControllerSystem.prototype.setHostname = function (hostname) {
   var self = this;
   var newhostname = hostname.toLowerCase().replace(/ /g, '-');
 
+  if (/[\x00-\x1f\x7f]/.test(newhostname)) {
+    self.logger.error('Failed to set hostname: invalid hostname ' + JSON.stringify(hostname));
+    self.commandRouter.pushToastMessage('alert', self.commandRouter.getI18nString('SYSTEM.SYSTEM_NAME'), self.commandRouter.getI18nString('SYSTEM.SYSTEM_NAME_ERROR'));
+    return;
+  }
+
   fs.writeFile('/etc/hostname', newhostname, function (err) {
     if (err) {
       self.logger.error('Failed to set hostname: ' + err);
@@ -497,7 +505,7 @@ ControllerSystem.prototype.setHostname = function (hostname) {
           self.logger.error('Cannot set permissions for /etc/hosts: ' + error);
         } else {
           self.logger.info('Permissions for /etc/hosts set');
-          exec('/usr/bin/sudo /bin/hostname ' + newhostname, {uid: 1000, gid: 1000}, function (error, stdout, stderr) {
+          execFile('/usr/bin/sudo', ['/bin/hostname', '--', newhostname], {uid: 1000, gid: 1000}, function (error, stdout, stderr) {
             if (error !== null) {
               self.logger.error('Cannot set new hostname: ' + error);
             } else {
@@ -1143,6 +1151,25 @@ ControllerSystem.prototype.setShowWizard = function (data) {
 ControllerSystem.prototype.installToDisk = function (data) {
   var self = this;
 
+  self.getDisks().then(function (disks) {
+    var isDisk = function (dev) {
+      return typeof dev === 'string' && /^[a-z0-9]+$/.test(dev);
+    };
+    var isTarget = function (dev) {
+      return disks.available.some(function (disk) {
+        return disk.device === dev;
+      });
+    };
+    if (!data || !isDisk(data.from) || !isDisk(data.target) || data.from !== disks.current || !isTarget(data.target)) {
+      self.logger.error('Install to disk refused: invalid source or target disk');
+      self.notifyInstallToDiskStatus({'progress': 0, 'status': 'error', 'error': 'Cannot install on new Disk'});
+      return;
+    }
+    installToDisk(self, data);
+  });
+};
+
+function installToDisk (self, data) {
   var ddsize = '';
   var error = false;
   if (data.from != undefined) {
@@ -1158,9 +1185,9 @@ ControllerSystem.prototype.installToDisk = function (data) {
   if (hwdevice !== 'x86' && hwdevice !== 'Raspberry PI') {
     // Tinker processing
     self.notifyInstallToDiskStatus({'progress': 0, 'status': 'started'});
-    var ddsizeRaw = execSync('/bin/lsblk -b | grep -w ' + data.from + " | awk '{print $4}' | head -n1", { uid: 1000, gid: 1000, encoding: 'utf8'});
+    var ddsizeRaw = execFileSync('/bin/lsblk', ['-bdno', 'SIZE', source], { uid: 1000, gid: 1000, encoding: 'utf8'}).trim();
     ddsize = Math.ceil(ddsizeRaw / 1024 / 1024);
-    var ddsizeRawDest = execSync('/bin/lsblk -b | grep -w ' + data.target + " | awk '{print $4}' | head -n1", { uid: 1000, gid: 1000, encoding: 'utf8'});
+    var ddsizeRawDest = execFileSync('/bin/lsblk', ['-bdno', 'SIZE', target], { uid: 1000, gid: 1000, encoding: 'utf8'}).trim();
 
     if (Number(ddsizeRaw) > Number(ddsizeRawDest)) {
       error = true;
@@ -1168,7 +1195,10 @@ ControllerSystem.prototype.installToDisk = function (data) {
       self.notifyInstallToDiskStatus({'progress': 0, 'status': 'error', 'error': sizeError});
     } else {
       try {
-        var copy = exec('/usr/bin/sudo /usr/bin/dcfldd if=' + source + ' of=' + target + ' bs=1M status=on sizeprobe=if statusinterval=10 >> /tmp/install_progress 2>&1', {uid: 1000, gid: 1000, encoding: 'utf8'});
+        var copy = spawn('/usr/bin/sudo', ['/usr/bin/dcfldd', 'if=' + source, 'of=' + target, 'bs=1M', 'status=on', 'sizeprobe=if', 'statusinterval=10'], {uid: 1000, gid: 1000});
+        var copyLog = fs.createWriteStream('/tmp/install_progress', {flags: 'a'});
+        copy.stdout.pipe(copyLog);
+        copy.stderr.pipe(copyLog);
       } catch (e) {
         error = true;
         self.notifyInstallToDiskStatus({'progress': 0, 'status': 'error', 'error': 'Cannot install on new Disk'});
@@ -1204,10 +1234,10 @@ ControllerSystem.prototype.installToDisk = function (data) {
               target = target + 'p';
             }
             execSync('mkdir /tmp/boot', { uid: 1000, gid: 1000, encoding: 'utf8'});
-            execSync('/usr/bin/sudo /bin/mount ' + target + '1 /tmp/boot -o rw,uid=1000,gid=1000', { uid: 1000, gid: 1000, encoding: 'utf8'});
+            execFileSync('/usr/bin/sudo', ['/bin/mount', target + '1', '/tmp/boot', '-o', 'rw,uid=1000,gid=1000'], { uid: 1000, gid: 1000, encoding: 'utf8'});
             execSync('/bin/touch /tmp/boot/resize-volumio-datapart', { uid: 1000, gid: 1000, encoding: 'utf8'});
             execSync('/bin/sync', { uid: 1000, gid: 1000, encoding: 'utf8'});
-            execSync('/usr/bin/sudo /bin/umount ' + target + '1', { uid: 1000, gid: 1000, encoding: 'utf8'});
+            execFileSync('/usr/bin/sudo', ['/bin/umount', target + '1'], { uid: 1000, gid: 1000, encoding: 'utf8'});
             execSync('rm -rf /tmp/boot', { uid: 1000, gid: 1000, encoding: 'utf8'});
             self.logger.info('Successfully prepared system for resize');
           } catch (e) {
@@ -1248,7 +1278,7 @@ ControllerSystem.prototype.installToDisk = function (data) {
 
     if (hwdevice === 'x86') {
       try {
-        var fastinstall = exec('/usr/bin/sudo /usr/local/bin/x86Installer.sh ' + target + ' ' + boot_type + ' ' + boot_start + ' ' + boot_end + ' ' + volumio_end + ' ' + boot_part + ' ' + volumio_part + ' ' + data_part, { uid: 1000, gid: 1000, encoding: 'utf8'});
+        var fastinstall = execFile('/usr/bin/sudo', ['/usr/local/bin/x86Installer.sh', target, String(boot_type), String(boot_start), String(boot_end), String(volumio_end), boot_part, volumio_part, data_part], { uid: 1000, gid: 1000, encoding: 'utf8'});
       } catch (e) {
           error = true;
           self.logger.info('Install to disk failed');
@@ -1258,7 +1288,7 @@ ControllerSystem.prototype.installToDisk = function (data) {
 
     if (hwdevice === 'Raspberry PI') {
       try {
-        var fastinstall = exec('/usr/bin/sudo /usr/local/bin/PiInstaller.sh ' + target + ' ' + boot_type + ' ' + boot_start + ' ' + boot_end + ' ' + volumio_end + ' ' + boot_part + ' ' + volumio_part + ' ' + data_part, { uid: 1000, gid: 1000, encoding: 'utf8'});
+        var fastinstall = execFile('/usr/bin/sudo', ['/usr/local/bin/PiInstaller.sh', target, String(boot_type), String(boot_start), String(boot_end), String(volumio_end), boot_part, volumio_part, data_part], { uid: 1000, gid: 1000, encoding: 'utf8'});
       } catch (e) {
           error = true;
           self.logger.info('Install to disk failed');
@@ -1342,8 +1372,13 @@ ControllerSystem.prototype.saveHDMISettings = function (data) {
   execSync('/bin/echo ' + kioskArgs + ' > /data/kioskargs', { uid: 1000, gid: 1000, encoding: 'utf8'});
 
   if (data['display_zoom'] !== undefined) {
-    self.config.set('display_zoom', data['display_zoom'].value);
-    execSync('/bin/echo "SCALE_FACTOR=' + data['display_zoom'].value + '" > /data/browserargs', { uid: 1000, gid: 1000, encoding: 'utf8'});
+    var zoom = String(data['display_zoom'].value);
+    if (/^\d+(\.\d+)?$/.test(zoom) && Number(zoom) >= 0.5 && Number(zoom) <= 2) {
+      self.config.set('display_zoom', zoom);
+      fs.writeFileSync('/data/browserargs', 'SCALE_FACTOR=' + zoom + '\n');
+    } else {
+      self.logger.error('Invalid display zoom: ' + zoom);
+    }
   }
 
   var action = 'enable';
@@ -1698,9 +1733,14 @@ ControllerSystem.prototype.setTimezone = function (data) {
 
   self.logger.info('Setting timezone to ' + data);
 
+  if (typeof data !== 'string' || self.getAvailableTimezones().indexOf(data) < 0) {
+    self.logger.error('Could not set timezone: invalid timezone ' + data);
+    return;
+  }
+
   try {
     execSync('/usr/bin/sudo /usr/bin/unlink /etc/localtime', { uid: 1000, gid: 1000, encoding: 'utf8'});
-    execSync('/usr/bin/sudo /bin/ln -s /usr/share/zoneinfo/' + data + ' /etc/localtime', { uid: 1000, gid: 1000, encoding: 'utf8'});
+    execFileSync('/usr/bin/sudo', ['/bin/ln', '-s', '/usr/share/zoneinfo/' + data, '/etc/localtime'], { uid: 1000, gid: 1000, encoding: 'utf8'});
     execSync('/usr/bin/sudo /bin/chmod 777 /etc/localtime', { uid: 1000, gid: 1000, encoding: 'utf8'});
     process.env.TZ = data;
     self.config.set('timezone', data);
@@ -1708,12 +1748,12 @@ ControllerSystem.prototype.setTimezone = function (data) {
       self.logger.error('Could not set timezone: ' + e);
   }
   try {
-    execSync('/usr/bin/sudo /usr/bin/timedatectl set-timezone \'' + data + '\'', { uid: 1000, gid: 1000, encoding: 'utf8'});
+    execFileSync('/usr/bin/sudo', ['/usr/bin/timedatectl', 'set-timezone', data], { uid: 1000, gid: 1000, encoding: 'utf8'});
   } catch (e) {
     try {
       self.logger.info('Could not set timezone, retrying');
       setTimeout(() => {
-        execSync('/usr/bin/sudo /usr/bin/timedatectl set-timezone \'' + data + '\'', { uid: 1000, gid: 1000, encoding: 'utf8'});
+        execFileSync('/usr/bin/sudo', ['/usr/bin/timedatectl', 'set-timezone', data], { uid: 1000, gid: 1000, encoding: 'utf8'});
       }, 1000)
     } catch(e) {
       self.logger.error('Could not set timezone: ' + e);
