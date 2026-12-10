@@ -32,6 +32,7 @@ var child_process = require('child_process');
  */
 var iwconfig = module.exports = {
   exec: child_process.exec,
+  execFile: child_process.execFile,
   status: status
 };
 
@@ -173,7 +174,7 @@ function parse_status_interface(callback) {
  */
 function status(interface, callback) {
   if (callback) {
-    return this.exec('sudo /sbin/iwconfig ' + interface,
+    return this.execFile('sudo', ['/sbin/iwconfig', interface],
       parse_status_interface(callback));  
   }
   else {

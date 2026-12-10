@@ -5,6 +5,8 @@ var fs = require('fs-extra');
 var config = new (require('v-conf'))();
 var exec = require('child_process').exec;
 var execSync = require('child_process').execSync;
+var execFile = require('child_process').execFile;
+var execFileSync = require('child_process').execFileSync;
 var os = require('os');
 var libQ = require('kew');
 var util = require('util');
@@ -549,12 +551,24 @@ ControllerI2s.prototype.forceConfigTxtBannerCompat = function () {
 ControllerI2s.prototype.hotAddI2SDAC = function (data) {
   var self = this;
 
+  var dacdata = fs.readJsonSync(('/volumio/app/plugins/system_controller/i2s_dacs/dacs.json'), 'utf8', {throws: false});
+  var devicename = self.getAdditionalConf('system_controller', 'system', 'device');
+  var known = dacdata && dacdata.devices && data && typeof data.overlay === 'string' && dacdata.devices.some(function (device) {
+    return device.name === devicename && device.data.some(function (dac) {
+      return dac.overlay === data.overlay && (!data.script || dac.script === data.script);
+    });
+  });
+  if (!known || (data.script && !/^[A-Za-z0-9._-]+$/.test(data.script))) {
+    self.logger.error('Cannot enable I2S DAC: unknown overlay or script');
+    return;
+  }
+
   var overlay = data.overlay.split(',');
 
   dtcommand(overlay[0]);
 
   if (data.script) {
-    exec(__dirname + '/scripts/' + data.script, {uid: 1000, gid: 1000}, function (err, stdout, stderr) {
+    execFile(__dirname + '/scripts/' + data.script, {uid: 1000, gid: 1000}, function (err, stdout, stderr) {
       if (err) {
         self.logger.error('Cannot execute DAC script: ' + err);
       } else {
@@ -564,7 +578,7 @@ ControllerI2s.prototype.hotAddI2SDAC = function (data) {
   }
 
   function dtcommand (parameter) {
-    exec('/usr/bin/sudo /usr/bin/dtoverlay ' + parameter, {uid: 1000, gid: 1000}, function (err, stdout, stderr) {
+    execFile('/usr/bin/sudo', ['/usr/bin/dtoverlay', parameter], {uid: 1000, gid: 1000}, function (err, stdout, stderr) {
       if (err) {
         self.logger.error('Cannot enable I2S Param: ' + err);
       } else {
@@ -595,7 +609,7 @@ ControllerI2s.prototype.revomeAllDtOverlays = function () {
       if (overlaynameraw[1]) {
         var overlayname = overlaynameraw[1].replace(/ /g, '');
         try {
-          execSync('/usr/bin/sudo /usr/bin/dtoverlay -r ' + overlayname, { uid: 1000, gid: 1000, encoding: 'utf8', timeout: 5000 });
+          execFileSync('/usr/bin/sudo', ['/usr/bin/dtoverlay', '-r', overlayname], { uid: 1000, gid: 1000, encoding: 'utf8', timeout: 5000 });
           self.logger.info('Removed overlay ' + overlayname);
         } catch (err) {
           self.logger.error('Cannot remove overlay ' + err.stdout);
@@ -630,7 +644,7 @@ ControllerI2s.prototype.execDacScript = function () {
           if (dacdata.devices[num].data[i].name === dacname) {
             if (dacdata.devices[num].data[i].script && dacdata.devices[num].data[i].script.length > 0) {
               self.logger.info('Executing start script for DAC ' + dacname);
-              exec(__dirname + '/scripts/' + dacdata.devices[num].data[i].script, {uid: 1000, gid: 1000}, function (err, stdout, stderr) {
+              execFile(__dirname + '/scripts/' + dacdata.devices[num].data[i].script, {uid: 1000, gid: 1000}, function (err, stdout, stderr) {
                 if (err) {
                   self.logger.error('Cannot execute DAC script: ' + err);
                 } else {

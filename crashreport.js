@@ -1,13 +1,13 @@
 var moment = require('moment');
 var execSync = require('child_process').execSync;
-var exec = require('child_process').exec;
+var execFile = require('child_process').execFile;
 var logFile = '/tmp/crashdump';
 var lastCrashDescription = '/tmp/lastcrash';
 var description = 'Unknown';
 var fs = require('fs-extra');
 
 if (process.argv[2] !== undefined) {
-  description = "'" + process.argv[2] + "'";
+  description = process.argv[2];
 }
 
 var sinceTime = moment().subtract(1, 'minutes').format('YYYY-MM-DD HH:mm');
@@ -26,13 +26,13 @@ if (lastReport !== description) {
 }
 
 function sendCrashReport () {
-  var command = "/usr/bin/curl -X POST -H 'Content-Type: multipart/form-data'" +
-        " -F 'logFile=@" + logFile + "'" +
-        ' -F desc=' + description +
-        " -F 'variant=" + variant + "'" +
-        " 'http://logs.volumio.org:7171/report/v1'";
+  var args = ['-X', 'POST', '-H', 'Content-Type: multipart/form-data',
+    '-F', 'logFile=@' + logFile,
+    '--form-string', 'desc=' + description,
+    '--form-string', 'variant=' + variant,
+    'http://logs.volumio.org:7171/report/v1'];
 
-  exec(command, {uid: 1000, gid: 1000, encoding: 'utf8'}, function (error, stdout, stderr) {
+  execFile('/usr/bin/curl', args, {uid: 1000, gid: 1000, encoding: 'utf8'}, function (error, stdout, stderr) {
     if (error !== null) {
       console.log('Cannot send Crash Dump report: ' + error);
     } else {

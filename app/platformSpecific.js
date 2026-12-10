@@ -2,6 +2,7 @@
 
 var exec = require('child_process').exec;
 var execSync = require('child_process').execSync;
+var execFile = require('child_process').execFile;
 var dbUpdateNotified = false;
 
 module.exports = PlatformSpecific;
@@ -88,15 +89,15 @@ PlatformSpecific.prototype.startupSound = function () {
   if (startupSound) {
     var hwdev = null;
     if (process.env.MODULAR_ALSA_PIPELINE === 'true') {
-      hwdev = '-D ' + outdev;
+      hwdev = ['-D', outdev];
     } else {
       if (outdev === 'softvolume') {
-        hwdev = '-D softvolume';
+        hwdev = ['-D', 'softvolume'];
       } else {
-        hwdev = '--device=plughw:' + outdev + ',0';
+        hwdev = ['--device=plughw:' + outdev + ',0'];
       }
     }
-    exec('/usr/bin/aplay ' + hwdev + ' /volumio/app/startup.wav', function (error, stdout, stderr) {
+    execFile('/usr/bin/aplay', hwdev.concat(['/volumio/app/startup.wav']), function (error, stdout, stderr) {
       if (error) {
         self.coreCommand.pushConsoleMessage('Cannot play startup sound: ' + error);
       }
