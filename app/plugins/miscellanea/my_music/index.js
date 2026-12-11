@@ -90,10 +90,10 @@ ControllerMyMusic.prototype.getUIConfig = function () {
         var artistsortConf = self.getAdditionalConf('music_service', 'mpd', 'artistsort', true);
         if (artistsortConf) {
           self.configManager.setUIConfigParam(uiconf, 'sections[4].content[2].value.value', true);
-          self.configManager.setUIConfigParam(uiconf, 'sections[4].content[2].value.label', 'albumartist');
+          self.configManager.setUIConfigParam(uiconf, 'sections[4].content[2].value.label', self.getLabelForSelect(self.configManager.getValue(uiconf, 'sections[4].content[2].options'), true));
         } else {
           self.configManager.setUIConfigParam(uiconf, 'sections[4].content[2].value.value', false);
-          self.configManager.setUIConfigParam(uiconf, 'sections[4].content[2].value.label', 'artist');
+          self.configManager.setUIConfigParam(uiconf, 'sections[4].content[2].value.label', self.getLabelForSelect(self.configManager.getValue(uiconf, 'sections[4].content[2].options'), false));
         }
 
         var ffmpeg = self.getAdditionalConf('music_service', 'mpd', 'ffmpegenable', false);

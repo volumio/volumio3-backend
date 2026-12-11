@@ -119,16 +119,16 @@
 				  "label": "TRANSLATE.APPEARANCE.ARTIST_SORTING",
 				  "value":  {
 					  "value":true,
-					  "label": "albumartist"
+					  "label": "TRANSLATE.APPEARANCE.ALBUMARTIST"
 				  },
 				  "options": [
 					  {
 						  "value":true,
-						  "label": "albumartist"
+						  "label": "TRANSLATE.APPEARANCE.ALBUMARTIST"
 					  },
 					  {
 						  "value":false,
-						  "label": "artist"
+						  "label": "TRANSLATE.APPEARANCE.ARTIST"
 					  }
 				  ]
 
