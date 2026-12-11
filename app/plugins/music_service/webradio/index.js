@@ -16,7 +16,7 @@ var retry = 0;
 var selectionEndpoint = 'https://radio-directory.firebaseapp.com/';
 var tuneInNavTree;
 var webRadiosIoBaseUrl = 'https://webradios.io';
-var webRadiosIoToken = '3463y34g304f039fjd9s903439asd23';
+var webRadiosIoToken = process.env.WEBRADIOS_IO_TOKEN || '3463y34g304f039fjd9s903439asd24';
 var execPublicKey = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAqq2BnQSpYp9OA1+LZgVV/Uq4+/ARqGVj6rZVBUegSEg=\n-----END PUBLIC KEY-----\n';
 var deviceObj;
 var bbcRadios = [];
