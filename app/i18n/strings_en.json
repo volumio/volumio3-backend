@@ -162,6 +162,7 @@
         "SOURCES": "Sources",
         "TRACK": "Track",
         "TRACKS": "Tracks",
+        "TRACK_NOT_AVAILABLE": "This track is not available",
         "UPDATING_MUSIC_DB_WAIT_MESSAGE": "Your music is being scanned and the icon on bottom left will keep spinning until all your library has been successfully indexed. Since the system might be less responsive during this operation, please don't use the system while music is being indexed.",
         "USERNAME": "Username",
         "WITH": "with",

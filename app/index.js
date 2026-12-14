@@ -508,23 +508,25 @@ CoreCommandRouter.prototype.replaceAndPlay = function (data) {
         	});
     }
   } else if (data.list && data.index !== undefined) {
-    var itemsToAddUntilIndex = data.list.slice(0, data.index + 1);
-    var itemsToAddAfterIndex = data.list.slice(data.index + 1);
-    if (itemsToAddUntilIndex.length > 0 && itemsToAddAfterIndex.length > 0) {
-      this.stateMachine.addQueueItems(itemsToAddUntilIndex).then(() => {
-        this.volumioPlay(data.index);
-        this.stateMachine.addQueueItems(itemsToAddAfterIndex).then(() => {
-            defer.resolve();
-        });
-      });
-
-    } else {
-      this.stateMachine.addQueueItems(data.list).then(() => {
-        this.volumioPlay(data.index);
-        defer.resolve();
-      });
-    }
-
+    var picked = data.list[data.index];
+    var addItems = (items) => items.length > 0
+      ? this.stateMachine.addQueueItems(items, {dedupe: false})
+      : libQ.resolve({trackCount: 0});
+    addItems(data.list.slice(0, data.index))
+      .then(() => addItems(picked ? [picked] : []))
+      .then((added) => {
+        if (added.trackCount > 0) {
+          this.volumioPlay(added.firstItemIndex).fail((error) => {
+            this.logger.error('Could not start playback at queue position ' + added.firstItemIndex + ': ' + error);
+          });
+        } else {
+          this.logger.error('Could not play item ' + data.index + ' of the list: ' + (picked ? picked.uri : 'no such item'));
+          this.pushToastMessage('error', picked ? picked.title : '', this.getI18nString('COMMON.TRACK_NOT_AVAILABLE'));
+        }
+        return addItems(data.list.slice(data.index + 1));
+      })
+      .then(() => defer.resolve())
+      .fail((error) => defer.reject(error));
   } else if (data.item != undefined && data.item.uri != undefined) {
     this.stateMachine.addQueueItems(data.item)
       .then((e) => {

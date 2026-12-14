@@ -191,7 +191,7 @@ CorePlayQueue.prototype.explodeUri = function (item) {
 }
 
 // Add one item to the queue
-CorePlayQueue.prototype.addQueueItems = function (arrayItems) {
+CorePlayQueue.prototype.addQueueItems = function (arrayItems, options) {
   var self = this;
   var defer = libQ.defer();
 
@@ -204,6 +204,7 @@ CorePlayQueue.prototype.addQueueItems = function (arrayItems) {
   var array = [].concat(arrayItems);
 
   var firstItemIndex = this.arrayQueue.length;
+  var trackCount = 0;
   // self.commandRouter.logger.info("First index is "+firstItemIndex);
 
   // We need to ask the service if the uri corresponds to something bigger, like a playlist
@@ -243,8 +244,9 @@ CorePlayQueue.prototype.addQueueItems = function (arrayItems) {
           contentArray = contentArray.concat(content[j])
         }
       }
+      trackCount = contentArray.length;
 
-      if (self.arrayQueue.length > 0 && self.arrayQueue.length >= contentArray.length) {
+      if (!(options && options.dedupe === false) && self.arrayQueue.length > 0 && self.arrayQueue.length >= contentArray.length) {
           // if(content[j].uri!==self.arrayQueue[self.arrayQueue.length-1].uri)
 
           var queueLastElementsObj = self.arrayQueue.slice(Math.max(self.arrayQueue.length - contentArray.length, 0));
@@ -264,7 +266,7 @@ CorePlayQueue.prototype.addQueueItems = function (arrayItems) {
     })
     .then(function () {
       self.stateMachine.updateTrackBlock();
-      defer.resolve({firstItemIndex: firstItemIndex});
+      defer.resolve({firstItemIndex: firstItemIndex, trackCount: trackCount});
     }).fail(function (e) {
       defer.reject(new Error(e));
       self.commandRouter.logger.info('An error occurred while exploding URI: ' + e);

@@ -245,10 +245,10 @@ CoreStateMachine.prototype.getQueue = function () {
 // Remove one item from the queue
 
 // Add array of items to queue
-CoreStateMachine.prototype.addQueueItems = function (arrayItems) {
+CoreStateMachine.prototype.addQueueItems = function (arrayItems, options) {
   this.commandRouter.pushConsoleMessage('CoreStateMachine::addQueueItems');
 
-  return this.playQueue.addQueueItems(arrayItems);
+  return this.playQueue.addQueueItems(arrayItems, options);
 };
 
 CoreStateMachine.prototype.playNextItems = function (arrayItems) {
