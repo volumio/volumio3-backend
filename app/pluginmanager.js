@@ -1077,7 +1077,6 @@ PluginManager.prototype.doUpdatePlugin = function (data) {
           self.logger.info('Done installing plugin.');
           defer.resolve();
           self.tempCleanup();
-          self.enablePlugin(category, name);
         })
         .fail(function (e) {
           currentMessage = self.coreCommand.getI18nString('PLUGINS.PLUGIN_UPDATE_ERROR_OCCURRED') + ' ' + e;
