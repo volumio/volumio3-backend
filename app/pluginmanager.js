@@ -1836,7 +1836,9 @@ PluginManager.prototype.getPluginDetails = function (data) {
       .timeout(10000)
       .then(function (response) {
         if (response && response.status === 200 && response.body) {
-          pushDetails(response.body)
+          self.getInstalledPlugins().then(function (installedPlugins) {
+            pushDetails(response.body, installedPlugins.find((plugin) => plugin.name === data.name));
+          });
         } else {
           if (response.error) {
             self.logger.error('Cannot download Available plugins list: ' + response.error);
@@ -1847,7 +1849,7 @@ PluginManager.prototype.getPluginDetails = function (data) {
       });
   });
 
-  function pushDetails (response) {
+  function pushDetails (response, installed) {
     var responseData = {
       title: response.prettyName,
       message: response.details,
@@ -1861,12 +1863,14 @@ PluginManager.prototype.getPluginDetails = function (data) {
       if(version.channel === 'stable' || allowBeta){
         version.variants.forEach((versionVariant) => {
           if (versionVariant.variant === variant + '/' + os + '/' + arch) {
+            var url = 'https://plugins.volumio.workers.dev/pluginsv2/download/' + data.name + '/' + version.version + '/' + variant + '/' + os + '/' + arch;
+            // installPlugin refuses a plugin that is already on the device
             responseData.buttons.push(
                 {
                   name: 'Install v' + version.version + ' (' + version.channel + ')',
                   class: 'btn btn-warning',
-                  emit: 'installPlugin',
-                  payload: {'url': 'https://plugins.volumio.workers.dev/pluginsv2/download/' + data.name + '/' + version.version + '/' + variant + '/' + os + '/' + arch }
+                  emit: installed ? 'updatePlugin' : 'installPlugin',
+                  payload: installed ? {'url': url, 'category': installed.category, 'name': installed.name} : {'url': url}
                 }
             )
           }
