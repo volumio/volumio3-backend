@@ -726,19 +726,19 @@ CoreStateMachine.prototype.syncState = function (stateService, sService) {
           }
 
           if (trackBlock !== undefined) {
-            if (stateService.duration !== undefined) {
+            if (stateService.duration != null) {
               trackBlock.duration = stateService.duration;
             }
 
-            if (stateService.samplerate !== undefined && trackBlock.samplerate === undefined) {
+            if (stateService.samplerate != null && trackBlock.samplerate == null) {
               trackBlock.samplerate = stateService.samplerate;
             }
 
-            if (stateService.bitdepth !== undefined && trackBlock.bitdepth === undefined) {
+            if (stateService.bitdepth != null && trackBlock.bitdepth == null) {
               trackBlock.bitdepth = stateService.bitdepth;
             }
 
-            if (stateService.channels !== undefined && trackBlock.channels === undefined) {
+            if (stateService.channels != null && trackBlock.channels == null) {
               trackBlock.channels = stateService.channels;
             }
 
@@ -778,7 +778,8 @@ CoreStateMachine.prototype.syncState = function (stateService, sService) {
       this.currentChannels = null;
       this.currentStatus = 'play';
 
-      return;
+      // MPD may announce the start of a track only once: take the track's info from this update and push it
+      return this.syncState(stateService, sService);
 
       /* if (this.currentPosition >= this.playQueue.arrayQueue.length) {
 			 this.commandRouter.logger.info("END OF QUEUE ");
