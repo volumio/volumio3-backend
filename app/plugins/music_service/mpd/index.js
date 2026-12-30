@@ -2775,11 +2775,13 @@ ControllerMpd.prototype.seek = function (position) {
   self.logger.info('ControllerMpd::seek');
 
   var defer = libQ.defer();
-  var command = 'seek ';
   var cmd = libMpd.cmd;
 
   if (self.clientMpd !== undefined) {
-    self.clientMpd.sendCommand(cmd(command, ['0', position / 1000]), function (err, msg) {
+    // Use seekcur instead of "seek 0 <seconds>": queue position 0 is not
+    // reliable when upmpdcli/UPnP manages MPD's queue. seekcur always targets
+    // the currently playing track. position is in ms, MPD expects seconds.
+    self.clientMpd.sendCommand(cmd('seekcur', [position / 1000]), function (err, msg) {
       if (msg) {
         self.logger.info(msg);
       } else self.logger.error(err);
